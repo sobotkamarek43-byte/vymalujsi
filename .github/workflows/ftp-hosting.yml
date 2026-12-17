@@ -1,0 +1,122 @@
+name: FTP hosting
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Operation
+        required: true
+        default: inspect
+        type: choice
+        options:
+          - inspect
+          - deploy
+      remote_directory:
+        description: Verified FTP web root
+        required: true
+        default: /
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ftp-hosting
+  cancel-in-progress: false
+
+jobs:
+  ftp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Build static website
+        if: inputs.operation == 'deploy'
+        run: |
+          npm install --global pnpm@11.25.0
+          pnpm install --frozen-lockfile
+          pnpm build
+      - name: Inspect or deploy through FTP
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_OPERATION: ${{ inputs.operation }}
+          FTP_DIRECTORY: ${{ inputs.remote_directory }}
+        shell: python
+        run: |
+          import ftplib, hashlib, io, json, os, pathlib, posixpath, ssl, sys
+
+          for key in ('FTP_SERVER', 'FTP_USERNAME', 'FTP_PASSWORD'):
+              if not os.environ.get(key):
+                  sys.exit('Missing required repository secret: ' + key)
+          server = os.environ['FTP_SERVER']
+          ftp = ftplib.FTP_TLS(context=ssl.create_default_context(), timeout=40)
+          ftp.connect(server, 21)
+          try:
+              ftp.auth()
+          except ftplib.error_perm as error:
+              if not str(error).startswith(('500', '502', '504')):
+                  raise
+              ftp.close()
+              ftp = ftplib.FTP(timeout=40)
+              ftp.connect(server, 21)
+              print('Protocol: FTP (server does not offer AUTH TLS).')
+          else:
+              print('Protocol: FTPS.')
+          ftp.login(os.environ['FTP_USERNAME'], os.environ['FTP_PASSWORD'])
+          if isinstance(ftp, ftplib.FTP_TLS):
+              ftp.prot_p()
+          ftp.set_pasv(True)
+          directory = os.environ['FTP_DIRECTORY']
+          if '\r' in directory or '\n' in directory or '..' in directory.split('/'):
+              sys.exit('Invalid FTP directory.')
+          ftp.cwd(directory)
+          home = ftp.pwd()
+          names = {posixpath.basename(n.rstrip('/')) for n in ftp.nlst()}
+          candidates = sorted(names.intersection({'www', 'wwwroot', 'public_html', 'htdocs', 'httpdocs', 'web', 'student11.primawebovky.cz'}))
+          print(json.dumps({'login': 'ok', 'directory': home, 'entries': len(names), 'web_root_candidates': candidates, 'index_html': 'index.html' in names, 'index_php': 'index.php' in names}))
+          if os.environ['FTP_OPERATION'] == 'inspect':
+              ftp.quit()
+              sys.exit(0)
+          if os.environ['FTP_OPERATION'] != 'deploy':
+              sys.exit('Unknown operation.')
+
+          files = sorted(pathlib.Path('dist').rglob('*'))
+          files = [p for p in files if p.is_file()]
+          if not pathlib.Path('dist/index.html').is_file():
+              sys.exit('Missing built index.html.')
+          # Publish the home page last. Never delete existing server files.
+          files.sort(key=lambda p: p.relative_to('dist').as_posix() == 'index.html')
+          verified = 0
+          for path in files:
+              relative = path.relative_to('dist').as_posix()
+              segments = relative.split('/')[:-1]
+              ftp.cwd(home)
+              for segment in segments:
+                  try:
+                      ftp.cwd(segment)
+                  except ftplib.error_perm:
+                      ftp.mkd(segment)
+                      ftp.cwd(segment)
+              original = path.read_bytes()
+              filename = path.name
+              staging = filename + '.vymalujsi-upload-' + os.environ['GITHUB_RUN_ID']
+              ftp.storbinary('STOR ' + staging, io.BytesIO(original))
+              check = io.BytesIO()
+              ftp.retrbinary('RETR ' + staging, check.write)
+              if hashlib.sha256(original).digest() != hashlib.sha256(check.getvalue()).digest():
+                  sys.exit('Uploaded file failed verification: ' + relative)
+              existing = {posixpath.basename(n.rstrip('/')) for n in ftp.nlst()}
+              backup = filename + '.vymalujsi-backup-' + os.environ['GITHUB_RUN_ID']
+              if filename in existing:
+                  ftp.rename(filename, backup)
+              try:
+                  ftp.rename(staging, filename)
+              except Exception:
+                  if filename in existing:
+                      ftp.rename(backup, filename)
+                  raise
+              verified += 1
+          ftp.quit()
+          print('Deployed and verified files: ' + str(verified))
