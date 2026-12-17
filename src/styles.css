@@ -1,0 +1,53 @@
+@import '@fontsource-variable/nunito-sans';
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Nunito Sans Variable', 'Nunito Sans', system-ui, sans-serif;
+  --color-ink: #182c43;
+  --color-muted: #315d81;
+  --color-surface: #f7f9fc;
+  --color-mist: #e3ebf3;
+  --color-line: #cad5df;
+  --color-coral: #d97960;
+}
+
+@layer base {
+  html { scroll-padding-top: 6rem; }
+  @media (min-width: 48rem) { html { scroll-padding-top: 1.5rem; } }
+  body { margin: 0; font-family: var(--font-sans); font-size: 1rem; line-height: 1.5; color: var(--color-ink); background: var(--color-surface); }
+  button, input, select, textarea { font: inherit; }
+  button:not(:disabled), summary { cursor: pointer; }
+  a, button, summary, input, textarea, select { touch-action: manipulation; }
+  :focus-visible { outline: 3px solid #bd4d2e; outline-offset: 4px; box-shadow: 0 0 0 4px #fff; }
+  [hidden] { display: none !important; }
+  ::selection { background: #e8bc59; color: var(--color-ink); }
+  dialog::backdrop { background: rgb(10 24 40 / 60%); }
+}
+
+@layer components {
+  .container-page { @apply mx-auto w-full max-w-[1440px] px-4 sm:px-8 lg:px-16; }
+  .button-primary { @apply inline-flex min-h-12 items-center justify-center gap-3 border border-ink bg-ink px-5 py-3 text-center text-base font-bold text-white transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60; }
+  .button-inverse { @apply inline-flex min-h-12 items-center justify-center gap-3 border border-white bg-white px-5 py-3 text-center text-base font-bold text-ink transition-colors hover:bg-mist; }
+  .button-secondary { @apply inline-flex min-h-11 items-center justify-center border border-line bg-white px-3 py-2 text-center text-base font-semibold text-ink transition-colors hover:bg-mist disabled:cursor-not-allowed disabled:opacity-60; }
+  .text-link { @apply inline-flex min-h-11 min-w-11 items-center gap-2 py-2 text-base font-semibold underline decoration-1 underline-offset-4 hover:decoration-2; }
+  .field { @apply min-h-12 w-full rounded-none border border-line bg-white px-4 py-3 text-base text-ink; }
+  .palette-swatch { @apply inline-block size-5 shrink-0 rounded-full border border-ink/20; }
+  .swatch-1 { background: #274f70; }
+  .swatch-2 { background: #4c8a87; }
+  .swatch-3 { background: #d97960; }
+  .swatch-4 { background: #e8bc59; }
+  .swatch-5 { background: #95af88; }
+  .swatch-6 { background: #b8d3e5; }
+  .coloring-region { transition: fill 200ms ease; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
+}
+
+@media print {
+  header, footer, .demo-notice, .no-print, button, nav { display: none !important; }
+  body { background: white; color: black; }
+  main { max-width: none !important; }
+  a { color: black; }
+}
